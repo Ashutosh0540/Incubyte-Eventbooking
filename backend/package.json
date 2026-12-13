@@ -49,5 +49,11 @@
   },
   "overrides": {
     "effect": "3.22.1"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "bcrypt@6.0.0": true,
+    "prisma@7.10.1": true,
+    "esbuild@0.25.12": true
   }
 }

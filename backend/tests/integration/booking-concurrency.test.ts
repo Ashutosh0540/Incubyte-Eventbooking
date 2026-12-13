@@ -55,6 +55,38 @@ describe("PostgreSQL booking and cancellation concurrency", () => {
     expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).availableSeats).toBe(0);
   });
 
+  it("books tickets successfully and persists the price snapshot", async () => {
+    const user = await createUser("booking-success@example.test");
+    const event = await createEvent(3);
+
+    const result = await bookTickets(event.id, user.id, 2, now);
+    const persistedEvent = await prisma.event.findUniqueOrThrow({ where: { id: event.id } });
+    const persistedBooking = await prisma.booking.findUniqueOrThrow({ where: { id: result.bookingId } });
+
+    expect(result).toMatchObject({
+      eventId: event.id,
+      tickets: 2,
+      unitPrice: "12.50",
+      totalPrice: "25.00",
+      status: "CONFIRMED",
+    });
+    expect(persistedEvent.availableSeats).toBe(1);
+    expect(persistedEvent.availableSeats).toBeLessThanOrEqual(persistedEvent.totalSeats);
+    expect(persistedBooking.unitPrice.toFixed(2)).toBe("12.50");
+    expect(persistedBooking.totalPrice.toFixed(2)).toBe("25.00");
+  });
+
+  it("rejects insufficient seats without changing either table", async () => {
+    const user = await createUser("booking-insufficient@example.test");
+    const event = await createEvent(1);
+
+    await expect(bookTickets(event.id, user.id, 2, now)).rejects.toMatchObject({
+      code: "INSUFFICIENT_SEATS",
+    });
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).availableSeats).toBe(1);
+    expect(await prisma.booking.count({ where: { eventId: event.id } })).toBe(0);
+  });
+
   it("rolls back a seat decrement when booking insertion violates a foreign key", async () => {
     const event = await createEvent(1);
 

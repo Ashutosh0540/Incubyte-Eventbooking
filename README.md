@@ -45,30 +45,38 @@ Read the assessment and design documents alongside the implementation:
 
 ## Setup
 
-Use Node.js `24.24.0` (for example, `nvm use` from this directory), then install both packages:
+Requirements: Node.js `24.24.0`, npm (the Node.js package manager), PostgreSQL `17.12`, and Git. The PostgreSQL adapter and Prisma dependencies are pinned in the backend lockfile. Do not use PostgreSQL 18 or Prisma 8 release candidates.
+
+Install and select the pinned Node.js release with nvm, then install both packages from the committed lockfiles:
 
 ```sh
-cd backend && npm ci
-cd ../frontend && npm ci
+nvm install 24.24.0
+nvm use 24.24.0
+node --version  # v24.24.0
+npm --version   # 11.21.3 in the verified environment
+(cd backend && npm ci)
+(cd frontend && npm ci)
 ```
 
-Create a PostgreSQL 17 database and configure backend environment values:
+### PostgreSQL and environment
+
+Start PostgreSQL `17.12` and create separate development and test databases. For a local PostgreSQL role with database creation privileges:
+
+```sh
+createdb event_ticket_booking_development
+createdb event_ticket_booking_test
+```
+
+Copy the backend environment template and configure database and application secrets locally:
 
 ```sh
 cd backend
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` and a distinct `TEST_DATABASE_URL` in `backend/.env`. Replace the JWT, CSRF and admin seed placeholders with strong private values. Keep `.env` out of Git. Configure `FRONTEND_ORIGIN` for the browser origin.
+Set `DATABASE_URL` to the development database and `TEST_DATABASE_URL` to the separate test database in `backend/.env`. Replace the JWT, CSRF and admin seed placeholders with strong private values. Configure `FRONTEND_ORIGIN` for the browser origin. `backend/.env` is ignored by Git; never commit it or put credentials in source control. Copy `frontend/.env.example` to `frontend/.env` only if the API base URL differs from its local default.
 
-Create the databases before applying migrations. With a local PostgreSQL role that can create databases, for example:
-
-```sh
-createdb event_ticket_booking
-createdb event_ticket_booking_test
-```
-
-Generate the client and migrate development; migrate the test database only through the guarded script:
+### Generate Prisma Client and migrate
 
 ```sh
 cd backend
@@ -77,9 +85,14 @@ npm run db:migrate
 npm run db:migrate:test
 ```
 
-Provision the administrator from `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD`:
+`db:migrate:test` checks that `TEST_DATABASE_URL` is distinct from `DATABASE_URL`. PostgreSQL integration tests refuse to run if the test URL is missing or points at the development database.
+
+### Seed the administrator
+
+Set `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in the local backend environment, then provision the administrator:
 
 ```sh
+cd backend
 npm run db:seed
 ```
 
@@ -107,11 +120,11 @@ See `API_CONTRACTS.md` for request/response shapes and status codes. Events show
 
 ## Tests and checks
 
-Run fast backend unit/HTTP tests and frontend tests:
+Run backend unit/HTTP tests, frontend tests, type checks and production builds:
 
 ```sh
-cd backend && npm test && npm run build
-cd frontend && npm test && npm run build
+(cd backend && npm test && npm run build)
+(cd frontend && npm test && npm run typecheck && npm run build)
 ```
 
 Database-backed tests require a migrated, separate `TEST_DATABASE_URL`:
@@ -124,7 +137,18 @@ npm run test:integration
 
 The integration suite exercises final-seat concurrency, cancellation concurrency and transaction rollback against real PostgreSQL. It refuses to run without `TEST_DATABASE_URL` and guards against pointing at the development database. Do not treat mocked service tests as proof of database concurrency correctness.
 
-See [TEST_REPORT.md](TEST_REPORT.md) for the commands executed, actual results and remaining PostgreSQL verification blocker.
+See [TEST_REPORT.md](TEST_REPORT.md) for the commands executed, actual PostgreSQL and end-to-end results, and remaining submission gaps.
+
+## Screenshots
+
+The `screenshots/` directory contains genuine PNG captures from the running application in Chrome:
+
+- `login.png` and `registration.png`
+- `upcoming-events.png` and `event-search-filters.png`
+- `event-details-booking.png`, `my-bookings.png`, and `successful-cancellation.png`
+- `admin-dashboard.png`, `event-creation.png`, and `event-editing.png`
+
+These are local verification captures and contain no seeded account credentials.
 
 ## Architecture
 
@@ -134,4 +158,4 @@ The backend is one deployable Express process. Routes validate HTTP input and ca
 
 ChatGPT/Codex assisted with documentation review, test scenario design, implementation and debugging. The developer is responsible for reviewing and explaining the submitted work. Every AI-assisted commit uses the required Codex co-author trailer.
 
-The assessment requires complete exported AI conversation histories in the root `prompts/` directory. Add the original exports there before submission; do not replace them with summaries. See `AI_USAGE.md` for the assessment's history and reflection requirements.
+The assessment requires complete exported AI conversation histories in the root `prompts/` directory. At this review, `prompts/` contains only `.gitkeep`; original exports were not accessible in the workspace and have not been reconstructed. To complete this requirement, export the original conversations from the ChatGPT account (Settings → Data Controls → Export Data), extract the downloaded archive, and copy the original conversation export files into `prompts/` without editing or converting them. See `AI_USAGE.md` for the assessment's history and reflection requirements.
