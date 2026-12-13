@@ -11,3 +11,82 @@ body {
   min-height: 100vh;
   margin: 0;
 }
+
+button,
+input {
+  font: inherit;
+}
+
+.nav-button {
+  border: 1px solid #cbd5e1;
+  border-radius: 0.65rem;
+  background: white;
+  padding: 0.55rem 0.85rem;
+  color: #334155;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.nav-button:hover:not(:disabled) {
+  border-color: #818cf8;
+  background: #eef2ff;
+}
+
+.primary-button,
+.danger-button {
+  border: 0;
+  border-radius: 0.65rem;
+  padding: 0.6rem 0.95rem;
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 650;
+  transition: filter 120ms ease;
+}
+
+.primary-button {
+  background: #4f46e5;
+}
+
+.danger-button {
+  background: #be123c;
+}
+
+.primary-button:hover:not(:disabled),
+.danger-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  color: #334155;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field input,
+.quantity-input {
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.6rem;
+  background: white;
+  padding: 0.6rem 0.7rem;
+  color: #0f172a;
+  font-weight: 400;
+}
+
+.field input:focus,
+.quantity-input:focus {
+  border-color: #6366f1;
+  outline: 2px solid #c7d2fe;
+}
+
+.quantity-input {
+  width: 5.5rem;
+}
