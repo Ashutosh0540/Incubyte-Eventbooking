@@ -55,32 +55,33 @@ async function readRequestBody(request: FunctionRequest): Promise<string> {
 }
 
 export default async function proxy(request: FunctionRequest, response: FunctionResponse): Promise<void> {
-  const backendOrigin = process.env.BACKEND_API_ORIGIN;
-  if (!backendOrigin) {
-    fail(response, 503, "API_UNAVAILABLE", "The API proxy is not configured.");
+  const backendUrl = process.env.BACKEND_URL;
+  if (!backendUrl) {
+    fail(response, 503, "API_UNAVAILABLE", "The backend service binding is not configured.");
     return;
   }
 
   let destination: URL;
   try {
-    const origin = new URL(backendOrigin);
+    const origin = new URL(backendUrl);
     if (
       !["http:", "https:"].includes(origin.protocol) ||
       origin.username ||
       origin.password ||
-      origin.pathname !== "/" ||
       origin.search ||
       origin.hash
     ) {
       throw new Error("Invalid origin");
     }
+    if (!origin.pathname.endsWith("/")) origin.pathname += "/";
 
     const incomingUrl = new URL(request.url ?? "/api", "http://vercel.local");
     if (!incomingUrl.pathname.startsWith("/api/")) {
       fail(response, 404, "NOT_FOUND", "The requested API route was not found.");
       return;
     }
-    destination = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, origin);
+    const relativePath = `${incomingUrl.pathname.replace(/^\/+/, "")}${incomingUrl.search}`;
+    destination = new URL(relativePath, origin);
   } catch {
     fail(response, 500, "API_PROXY_MISCONFIGURED", "The API proxy origin is invalid.");
     return;
@@ -99,11 +100,6 @@ export default async function proxy(request: FunctionRequest, response: Function
       continue;
     }
     headers.set(name, Array.isArray(value) ? value.join(", ") : value);
-  }
-
-  const previewBypassSecret = process.env.BACKEND_PREVIEW_BYPASS_SECRET;
-  if (process.env.VERCEL_ENV === "preview" && previewBypassSecret) {
-    headers.set("x-vercel-protection-bypass", previewBypassSecret);
   }
 
   let body: string | undefined;

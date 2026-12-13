@@ -74,6 +74,13 @@ function configuredOrigins(): string[] {
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
+  for (const deploymentHost of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (deploymentHost) origins.push(`https://${deploymentHost}`);
+  }
   for (const origin of origins) {
     let parsedOrigin: URL;
     try {

@@ -1,148 +1,130 @@
-# Vercel deployment
+# Vercel multi-service deployment
 
-This repository deploys as two Vercel projects from the existing monorepo. The React app is a Vite static deployment with a small server-side API proxy. The Express app is a separate Vercel Node.js Function project. The browser calls only the frontend origin at `/api`; the frontend function forwards those requests to the environment-specific backend origin. This keeps cookies same-origin and prevents Preview deployments from accidentally calling Production.
+The repository is configured as one Vercel project using Vercel Services. The Vercel project root is the repository root. Vercel builds the `backend` and `frontend` services from their own package roots and gives the deployment one shared `*.vercel.app` domain. Vercel currently lists Services as Beta on all plans; if the Services framework option is unavailable in the account, request/enable feature access before deploying.
 
-No Vercel account, database provider, production credentials, or deployment has been configured or tested from this repository.
+## Services and public paths
 
-## Vercel projects
+| Service | Root | Framework | Public ingress | Calls |
+| --- | --- | --- | --- | --- |
+| `frontend` | `frontend` | Vite | `/api/*` and all remaining paths | Calls `backend` through the `BACKEND_URL` binding |
+| `backend` | `backend` | Express | Internal only; no top-level rewrite targets it | Managed PostgreSQL via `DATABASE_URL` |
 
-Create two projects from the same Git repository:
+Browser requests still use the existing `/api/...` paths and same-origin cookies. The top-level routes send all public traffic to the frontend service. Its server-side `frontend/api/[...path].ts` function forwards `/api/*` requests to the backend binding. The backend remains private to Vercel service calls; it has no public rewrite. No runtime backend-to-frontend call exists, so there is no reverse binding.
 
-| Setting | Frontend project | Backend project |
-| --- | --- | --- |
-| Suggested project name | `event-ticket-booking-web` | `event-ticket-booking-api` |
-| Root Directory | `frontend` | `backend` |
-| Framework Preset | Vite | Express |
-| Install Command | `npm ci` | `npm ci` |
-| Build Command | `npm run build` | `npm run build` |
-| Output Directory | `dist` | Leave unset; Vercel detects the Express function |
-| Node.js Function Runtime | Node.js 24.x | Node.js 24.x |
+The request path is preserved through Vercel routing. Express already mounts the API at `/api`, so the proxy forwards that original prefix without rewriting the API contract. The frontend service's SPA fallback rewrites other unmatched paths to `index.html`.
 
-Keep each project scoped to its listed root directory. Each package has its own lockfile and does not need files from the other package to build. The frontend Vercel project includes `frontend/api/[...path].ts` as its same-origin proxy function. The backend exports its Express `app` as the default export from the Vercel-detected `src/app.ts`; `src/server.ts` remains the local development entry point.
+## Root `vercel.json`
 
-Vercel assigns each project a default `*.vercel.app` domain. Use the exact assigned domain in the settings below; do not assume the suggested project name is available unchanged. For example:
+```json
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "backend": {
+      "root": "backend",
+      "framework": "express",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build"
+    },
+    "frontend": {
+      "root": "frontend",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "backend",
+          "format": "url",
+          "env": "BACKEND_URL"
+        }
+      ],
+      "rewrites": [
+        { "source": "/(.*)", "destination": "/index.html" }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": { "service": "frontend" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "frontend" }
+    }
+  ]
+}
+```
 
-- Frontend production origin: `https://<frontend-default-domain>.vercel.app`
-- Backend production origin: `https://<backend-default-domain>.vercel.app`
+The frontend binding is Vercel-injected at function runtime. Do not add `BACKEND_URL` as a manual project environment variable. The binding does not make the backend publicly reachable. Both service routes must share the same `*.vercel.app` origin for the existing `HttpOnly`, `Secure` in Production, `SameSite=Lax` cookies.
 
-The Vercel default domains are sufficient; no custom domain is required.
+## Vercel project setup
 
-## Vercel environment variables
+Create one Vercel project from this Git repository. In **Project Settings → Build and Deployment**, set **Root Directory** to `.` and **Framework Preset** to `Services`; set the Production Branch to `main`. Do not create separate Vercel projects for the packages. The root `vercel.json` owns shared public routing; service build settings are scoped inside each service because Services mode does not allow top-level framework/build settings. If `Services` is not available as a framework option, the account needs Vercel Services Beta access before this configuration can deploy.
 
-Add variables to the project and environment shown. Vercel applies changed variables only to new deployments.
+The frontend function is a Node.js function and the backend is the Express service. Vercel detects the default-exported Express app in `backend/src/app.ts`; `backend/src/server.ts` remains for local development.
 
-### Frontend project
+Enable Vercel system environment variables so the backend can add the exact generated deployment and branch origins (`VERCEL_URL`, `VERCEL_BRANCH_URL`, and `VERCEL_PROJECT_PRODUCTION_URL`) to its CORS allowlist. These are concrete deployment hosts, not a wildcard. Set the repository's default production `.vercel.app` origin as `FRONTEND_ORIGIN` as well.
 
-| Variable | Production value | Preview value | Secret? |
-| --- | --- | --- | --- |
-| `VITE_API_BASE_URL` | `/api` | `/api` | No; this value is compiled into browser JavaScript |
-| `BACKEND_API_ORIGIN` | Exact backend Production `https://<domain>.vercel.app` origin, without a trailing slash or path | Exact backend Preview deployment/branch origin, without a trailing slash or path | No, but keep it unprefixed by `VITE_` so it stays server-side |
-| `BACKEND_PREVIEW_BYPASS_SECRET` | Not set | Optional; set only if the backend Preview project has Vercel Deployment Protection enabled | Yes |
+## Environment variables
 
-The frontend proxy reads `BACKEND_API_ORIGIN` at function runtime. Configure a Preview value that points at a Preview backend and Preview database. For branch-specific Preview deployments, use a branch-specific environment variable override so each frontend Preview reaches the matching backend Preview. Never point Preview traffic at the Production API/database. If the backend Preview is protected, create its Vercel Protection Bypass for Automation secret and copy that secret into this frontend Preview-only variable; the proxy sends it as `x-vercel-protection-bypass`. Do not set this bypass secret in Production. Use the stable branch Preview URL as the frontend origin; exact per-commit Preview origins would need an explicit matching backend CORS allowlist value.
-
-### Backend project
+Vercel project environment variables are shared with the services in that deployment. Configure separate Production and Preview values for all database and auth secrets. Do not set the generated `BACKEND_URL` binding yourself.
 
 | Variable | Production | Preview | Secret? |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Managed PostgreSQL **pooled runtime** connection string | A separate Preview/staging database's pooled runtime connection string | Yes |
-| `FRONTEND_ORIGIN` | Exact frontend Production origin, e.g. `https://<frontend-default-domain>.vercel.app` | Exact frontend Preview/branch origin | No |
-| `JWT_SECRET` | Random secret with at least 32 bytes of entropy | A separate Preview-only random secret | Yes |
-| `CSRF_SECRET` | A different random secret with at least 32 bytes of entropy | A separate Preview-only random secret | Yes |
+| `VITE_API_BASE_URL` | `/api` | `/api` | No; embedded in frontend assets |
+| `FRONTEND_ORIGIN` | Exact production `https://<project-default-domain>.vercel.app` origin | Exact project origin for the Preview branch | No |
+| `DATABASE_URL` | Managed PostgreSQL pooled runtime URL | Separate Preview database pooled runtime URL | Yes |
+| `JWT_SECRET` | Random secret, at least 32 bytes | Separate Preview-only secret, at least 32 bytes | Yes |
+| `CSRF_SECRET` | Different random secret, at least 32 bytes | Separate Preview-only secret, at least 32 bytes | Yes |
 
-Set `FRONTEND_ORIGIN` to one exact origin per deployment environment. The backend fails fast on Vercel if it is missing or malformed. The current CORS middleware accepts a comma-separated list if additional exact origins are intentionally needed; do not use `*` with credentials. Do not include a trailing slash in an origin. The same-origin frontend proxy forwards the browser's `Origin`, cookies, and `X-CSRF-Token` header to Express.
+The frontend must use `VITE_API_BASE_URL=/api` in Vercel builds so browser API requests reach the same deployment origin. Never put database URLs, JWT/CSRF secrets, or admin credentials in a `VITE_*` variable. Vite embeds `VITE_*` values into public browser assets.
 
-Vercel supplies `NODE_ENV=production` to Production Functions. The existing cookie configuration therefore remains `HttpOnly`, `Secure` in production, `SameSite=Lax`, and scoped to `/api`. Login continues to issue the existing 15-minute JWT. CSRF continues to use the signed double-submit cookie and `X-CSRF-Token` header.
+The backend verifies the exact configured `FRONTEND_ORIGIN` and adds Vercel's exact deployment, branch, and production domains when those system variables are exposed. It does not allow wildcard origins. Keep CORS credentials enabled. The browser uses the existing signed double-submit CSRF cookie and `X-CSRF-Token` header. Login continues issuing the existing 15-minute JWT cookie.
 
-Do not add `MIGRATION_DATABASE_URL`, `ADMIN_SEED_DATABASE_URL`, `ADMIN_SEED_EMAIL`, or `ADMIN_SEED_PASSWORD` to the frontend or backend Vercel project environments. They are operator-only inputs for separate, controlled commands described below.
+Do not add `MIGRATION_DATABASE_URL`, `ADMIN_SEED_DATABASE_URL`, `ADMIN_SEED_EMAIL`, or `ADMIN_SEED_PASSWORD` to Vercel. These are operator-only inputs for explicit migration and seed commands.
 
-Never configure `DATABASE_URL`, JWT/CSRF secrets, or admin credentials as `VITE_*` values. Vite embeds every `VITE_*` value in public client assets.
+## Managed PostgreSQL
 
-## Managed PostgreSQL setup
+Provision separate managed Preview and Production databases. Do not use the local development or test database in Vercel. Set `DATABASE_URL` to the provider's TLS-enabled pooled runtime URL. The Prisma PostgreSQL adapter reuses its module-level client and caps each warm Function instance at three local pool connections; the database provider's pooler still needs enough capacity for concurrent serverless instances. Place the backend Functions near the database region.
 
-Provision a managed PostgreSQL database before the first backend deployment. Do not use the local development database. Create separate Production and Preview databases; do not share the Production database with Preview or tests.
+The backend build runs `prisma generate` and TypeScript compilation only; it does not connect to the database or apply migrations. Prisma's configuration requires `DATABASE_URL` to exist during build, so each Vercel environment must have its own pooled URL configured before building.
 
-Use the provider's TLS-enabled pooled connection URL for Vercel's `DATABASE_URL` (application traffic). Prefer the provider's transaction pooler for serverless connections. Use its direct/non-pooled connection URL only for migrations and the controlled admin seed. The backend Prisma PostgreSQL adapter reuses its module-level client and limits each warm Function instance to three local pool connections. This is a per-instance limit, not a global cap; confirm that the provider's pooler/database plan can support the number of concurrent Vercel instances. Configure the Vercel Function region close to the database region.
+## Migrations and admin seed
 
-Prisma generation during `npm run build` does not apply migrations or connect to PostgreSQL. Prisma's config requires `DATABASE_URL` to exist while the backend builds, so provide the appropriate pooled Production or Preview value in the corresponding Vercel environment.
+Vercel builds do not run database migrations. Use the provider's direct, TLS-enabled connection URL only for the operator-run migration and seed actions. Before Production migrations, back up the database and review the migration SQL.
 
-## Migrations
-
-Vercel build commands intentionally do not run migrations. Apply the checked-in migrations as an explicit release operation, after a database backup and review of the pending migration SQL. `db:migrate:deploy` requires the separately supplied direct connection string `MIGRATION_DATABASE_URL` and maps it to Prisma's `DATABASE_URL` only for that CLI process.
-
-From the repository root, after securely loading the desired environment's direct database URL from an approved secret manager into `MIGRATION_DATABASE_URL`:
+From `backend/`, securely load the target environment's direct connection URL into `MIGRATION_DATABASE_URL`, then run:
 
 ```sh
-cd backend
 npm ci
 npm run db:migrate:deploy
 ```
 
-For Production, supply the Production direct URL. For Preview, supply the Preview direct URL. Do not put a Production migration URL in the Preview environment, and do not run `prisma migrate dev`, `db push`, reset, drop, or reinitialization commands against Production. The repository does not run any database migration during Vercel Preview or Production builds.
-
-## Initial admin provisioning
-
-Run admin seeding as a separate operator action after the chosen database migrations have succeeded. Load these values from a secure operator secret manager for the target environment:
-
-- `ADMIN_SEED_DATABASE_URL`: direct URL for the target database
-- `ADMIN_SEED_EMAIL`: intended administrator email
-- `ADMIN_SEED_PASSWORD`: a strong unique password (at least 12 characters)
-
-Then run from `backend/`:
+For admin seeding, securely load `ADMIN_SEED_DATABASE_URL`, `ADMIN_SEED_EMAIL`, and `ADMIN_SEED_PASSWORD`, then run:
 
 ```sh
-npm ci
 npm run db:seed
 ```
 
-The seed reads only `ADMIN_SEED_DATABASE_URL`; it does not fall back to the runtime `DATABASE_URL`. Keep the seed credentials out of Git, Vercel project variables, build logs, and command history. Run it once for the intended environment and rotate the admin password through the normal account process after provisioning.
+The seed requires its separate `ADMIN_SEED_DATABASE_URL`; it does not fall back to the runtime `DATABASE_URL`. Keep seed credentials out of Git and Vercel variables. No migration or seed is run by the Vercel build.
 
-## Build and deployment commands
+## Local and remote commands
 
-Link each directory to its corresponding Vercel project in the Vercel CLI or select the same Git repository and set the Root Directory values above. CLI commands, after project settings and environment variables have been configured:
+Install the Vercel CLI and link from the repository root. The root services configuration runs both services together:
 
 ```sh
-cd backend
 npx vercel link
-npm ci
-npm test
-npm run build
+npx vercel dev --local
+```
+
+Then build each package independently before deploying a Preview:
+
+```sh
+(cd backend && npm ci && npm test && npm run build)
+(cd frontend && npm ci && npm test && npm run typecheck && VITE_API_BASE_URL=/api npm run build)
 npx vercel deploy
 ```
 
-Then deploy the matching frontend Preview:
-
-```sh
-cd frontend
-npx vercel link
-npm ci
-npm test
-npm run typecheck
-npm run build
-npx vercel deploy
-```
-
-Verify the Preview deployment end to end against the Preview database before production. For the Production release, first back up the managed database, review pending migration SQL, and apply the migration using the explicit operator command above. Then deploy the backend and verify its `/health` response and API routes; deploy the frontend and verify that its `/api/*` proxy reaches the Production backend. The explicit Production deployment commands are:
-
-```sh
-cd backend
-npx vercel deploy --prod
-```
-
-```sh
-cd frontend
-npx vercel deploy --prod
-```
-
-The `npx vercel deploy` commands are documented only; they were not run. This preparation did not deploy the application, create a Vercel project, create a database, or execute migrations/seeding.
-
-## Pre-deployment checks still required
-
-- Create both Vercel projects and confirm each project's assigned default `.vercel.app` domain.
-- Create separate managed Preview and Production PostgreSQL databases and configure their pooled runtime URLs.
-- Set all environment variables for the correct Vercel project/environment, keeping Production and Preview isolated.
-- Run migrations against Preview, seed a Preview admin, and verify the Preview app and proxy before considering Production.
-- Back up Production and review pending migration SQL before the controlled Production migration.
-- Run the same smoke checks against the Production deployment after deploying; verify secure cookies, CSRF-protected writes, and admin authorization.
-
-No deployment is claimed successful until these external setup and runtime checks have actually completed.
+Verify the Preview app, same-origin `/api` requests, cookies, CSRF-protected writes, and admin routes before deploying Production. After migrations are reviewed and applied explicitly, deploy with `npx vercel deploy --prod`. Deployment and production-database operations remain manual and are not run by this repository's build command.
