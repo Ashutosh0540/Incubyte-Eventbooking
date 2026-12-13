@@ -31,8 +31,10 @@ export function readAdminSeedCredentials(
 
 async function seedAdmin(): Promise<void> {
   const { email, password } = readAdminSeedCredentials(process.env);
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error("DATABASE_URL must be set to run the admin seed.");
+  const connectionString = process.env.ADMIN_SEED_DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("ADMIN_SEED_DATABASE_URL must be set to run the admin seed.");
+  }
 
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   try {

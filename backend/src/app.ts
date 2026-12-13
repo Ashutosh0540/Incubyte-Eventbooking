@@ -26,7 +26,7 @@ function requiredSecret(name: "JWT_SECRET" | "CSRF_SECRET"): string {
 }
 
 function isProduction(): boolean {
-  return process.env.NODE_ENV === "production";
+  return process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";
 }
 
 function cookieOptions() {
@@ -64,9 +64,31 @@ function errorResponse(code: string, message: string) {
 
 export const app = express();
 
-const allowedOrigins = (process.env.FRONTEND_ORIGIN ?? "http://localhost:5173")
-  .split(",")
-  .map((origin) => origin.trim());
+function configuredOrigins(): string[] {
+  const configured = process.env.FRONTEND_ORIGIN;
+  if (process.env.VERCEL_ENV && !configured) {
+    throw new Error("FRONTEND_ORIGIN must be set to an exact frontend origin on Vercel.");
+  }
+
+  const origins = (configured ?? "http://localhost:5173")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  for (const origin of origins) {
+    let parsedOrigin: URL;
+    try {
+      parsedOrigin = new URL(origin);
+    } catch {
+      throw new Error("FRONTEND_ORIGIN must contain valid exact origins.");
+    }
+    if (parsedOrigin.origin !== origin) {
+      throw new Error("FRONTEND_ORIGIN values must not include a path or trailing slash.");
+    }
+  }
+  return origins;
+}
+
+const allowedOrigins = configuredOrigins();
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -173,6 +195,10 @@ const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => 
 };
 
 app.use(errorHandler);
+
+// Vercel detects this Express app as the backend's single Node.js Function.
+// Keep the named export for tests and the local server entry point.
+export default app;
 
 function isPrismaCode(error: unknown, code: string): boolean {
   return (

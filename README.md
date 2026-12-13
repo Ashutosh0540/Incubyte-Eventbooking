@@ -139,6 +139,8 @@ The integration suite exercises final-seat concurrency, cancellation concurrency
 
 See [TEST_REPORT.md](TEST_REPORT.md) for the commands executed, actual PostgreSQL and end-to-end results, and remaining submission gaps.
 
+For Vercel project settings, same-origin API proxying, managed PostgreSQL environment variables, controlled migration and seed commands, and deployment verification steps, see [DEPLOYMENT_VERCEL.md](DEPLOYMENT_VERCEL.md).
+
 ## Screenshots
 
 The `screenshots/` directory contains genuine PNG captures from the running application in Chrome:
