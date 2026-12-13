@@ -83,6 +83,22 @@ Response `200` sets the `access_token` cookie with the authentication cookie att
 }
 ```
 
+### GET `/api/auth/me`
+Requires a valid authentication cookie. Returns the current user's safe profile from the database; the server rechecks the role rather than trusting a role claim in the JWT. The SPA uses this endpoint to restore session state after a page reload.
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "uuid",
+      "name": "Example User",
+      "email": "user@example.com",
+      "role": "USER"
+    }
+  }
+}
+```
+
 ### POST `/api/auth/logout`
 Requires valid CSRF protection. Clears the `access_token` cookie using the same cookie name, path and attributes used when setting it. Response `204` has no body. Logout is stateless: a copied JWT remains valid until its 15-minute expiry; clearing the browser cookie does not revoke a token already copied by an attacker.
 

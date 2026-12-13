@@ -16,8 +16,10 @@ The initial focused implementation target is 120 minutes. This is a prioritizati
 ## Setup decisions
 - Use npm and commit each package's lockfile so installs reproduce the pinned dependency graph.
 - Pin `prisma`, `@prisma/client`, and `@prisma/adapter-pg` to `7.10.1`; pin `pg` to `8.23.1`. Use stable Prisma 7; do not use Prisma 8 release candidates or floating `latest` tags. Pin TypeScript to `5.9.3`, which exceeds Prisma 7's documented TypeScript minimum of 5.4.
+- Pin runtime and test dependencies in `backend/package.json` and `frontend/package.json`; the backend uses Zod `4.6.7`, bcrypt `6.0.0`, JWT `9.0.3`, and security middleware. A narrow `effect` `3.22.1` override patches a transitive Prisma CLI advisory without changing Prisma `7.10.1`.
 - Use Node.js `24.24.0` LTS and PostgreSQL `17.12`; both are supported stable releases, and Prisma 7 documents PostgreSQL 17 support.
 - Keep the development and test PostgreSQL databases separate. Use `DATABASE_URL` for development and `TEST_DATABASE_URL` for integration tests; test commands must target only the latter.
+- `npm run db:migrate:test` refuses missing or same-database test URLs. `npm run test:integration` sets the Prisma runtime URL from `TEST_DATABASE_URL` and excludes database tests from the default unit suite.
 - Read initial admin credentials from environment variables in the seed. Provide placeholders only in `.env.example`; never commit real credentials.
 - Store the 15-minute JWT in an HttpOnly, SameSite=Lax cookie that is Secure in production. `GET /api/auth/csrf` sets a signed HttpOnly double-submit cookie and returns the matching token for the frontend to hold in memory and send in `X-CSRF-Token`. Logout clears the auth cookie but cannot revoke a copied JWT before expiry. Deploy the frontend and API on the same site.
 - Preserve booking price snapshots permanently. Include sold-out upcoming events in discovery, exclude past and soft-deleted events from listing and search, and apply inclusive date/price filters that support a single bound. Parse date-only filters in Asia/Kolkata and query with a start-inclusive, next-day-exclusive interval.

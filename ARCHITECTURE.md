@@ -34,12 +34,11 @@ PostgreSQL
 - `bookings`: booking, booking history and cancellation.
 
 Shared infrastructure:
-- config
-- middleware
-- error types and error handler
-- validation schemas
-- database client
-- logging utilities
+- `app.ts` and `server.ts`
+- `auth-middleware.ts` and `csrf-middleware.ts`
+- `validation.ts`
+- `db/prisma.ts`
+- domain errors and centralized HTTP error mapping
 
 ## Layer responsibilities
 
@@ -61,7 +60,7 @@ Encapsulate persistence queries where doing so clarifies the code. Avoid creatin
 ### Database
 Enforce relational integrity and invariants with primary keys, foreign keys, unique constraints, check constraints and transactions.
 
-## Suggested backend structure
+## Current backend structure
 
 ```text
 backend/
@@ -69,49 +68,36 @@ backend/
     schema.prisma
     migrations/
   src/
-    config/
-    modules/
-      auth/
-        auth.routes.ts
-        auth.controller.ts
-        auth.service.ts
-        auth.repository.ts
-        auth.schemas.ts
-      events/
-        event.routes.ts
-        event.controller.ts
-        event.service.ts
-        event.repository.ts
-        event.schemas.ts
-      bookings/
-        booking.routes.ts
-        booking.controller.ts
-        booking.service.ts
-        booking.repository.ts
-        booking.schemas.ts
-    middleware/
-    errors/
+    routes/
+      events.ts
+      bookings.ts
+    admin-seed.ts
+    auth-service.ts
+    auth-middleware.ts
+    booking-service.ts
+    csrf-middleware.ts
+    csrf.ts
+    event-service.ts
+    validation.ts
+    db/prisma.ts
+    types/express.d.ts
     app.ts
     server.ts
   tests/
+    integration/
 ```
 
-## Suggested frontend structure
+Route handlers perform input validation and HTTP response mapping. Business operations live in focused services, which use Prisma directly; separate repository wrappers are omitted because they would only forward Prisma calls.
+
+## Current frontend structure
 
 ```text
 frontend/
   src/
-    app/
-    components/
-    features/
-      auth/
-      events/
-      bookings/
-      admin/
-    pages/
-    services/
-    hooks/
-    types/
+    App.tsx
+    api.ts
+    style.css
+    test/setup.ts
 ```
 
 ## Dependency direction
